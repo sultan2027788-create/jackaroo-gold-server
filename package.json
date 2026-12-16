@@ -1,0 +1,1 @@
+{"name":"jackaroo-gold-server","version":"2.0.0","private":true,"description":"Jackaroo Gold online server: accounts, voice rooms, chat, gifts, 2v2 matchmaking, reports, owner admin","main":"index.js","scripts":{"start":"node index.js","test":"node test.js"},"engines":{"node":">=18"},"dependencies":{"socket.io":"^4.7.5"},"devDependencies":{"socket.io-client":"^4.7.5"}}

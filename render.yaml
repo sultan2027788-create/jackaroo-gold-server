@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: jackaroo-gold-server
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: node index.js
+    healthCheckPath: /health
+    envVars:
+      - key: OWNER_SECRET
+        generateValue: true
+      - key: TOKEN_SECRET
+        generateValue: true
