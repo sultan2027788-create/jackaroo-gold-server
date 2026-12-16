@@ -20,7 +20,8 @@ const CORS_ORIGIN = process.env.CORS_ORIGIN || '*';
 const MAX_CHAT = 300, MAX_NAME = 40;
 
 // ---------- persistence ----------
-let db = { users: {}, rooms: {}, reports: [], seq: 100000 };
+const DEFAULT_CONFIG = { appName:'تاج جاكارو', appNameEn:'JACKAROO TAJ', slogan:'تاج جاكارو… العب، تكلم، واهدِ مثل الملوك', announcement:'تاج جاكارو… العب، تكلم، واهدِ مثل الملوك', heroImageUrl:'', theme:{bg:'#0a0a0a',card:'#1A3B32',gold:'#D6AE52',nav:'#0B211C'}, tabs:{home:'الرئيسية',rooms:'الغرف الصوتية',messages:'الرسائل',profile:'أنا'}, version:1, updatedAt:0 };
+let db = { users: {}, rooms: {}, reports: [], seq: 100000, config: JSON.parse(JSON.stringify(DEFAULT_CONFIG)) };
 try { if (fs.existsSync(DATA_FILE)) db = Object.assign(db, JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'))); } catch (e) { console.error('data load', e.message); }
 let saveTimer = null;
 function save() {
@@ -68,7 +69,7 @@ if (!db.rooms['GOLD01']) db.rooms['GOLD01'] = { id: 'GOLD01', code: 'GOLD01', na
 // ---------- HTTP ----------
 function send(res, code, obj) {
   res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': CORS_ORIGIN,
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Owner-Secret', 'Access-Control-Allow-Methods': 'GET,POST,OPTIONS' });
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Owner-Secret', 'Access-Control-Allow-Methods': 'GET,POST,PUT,OPTIONS' });
   res.end(JSON.stringify(obj));
 }
 function body(req) { return new Promise(r => { let d = ''; req.on('data', c => { d += c; if (d.length > 1e6) req.destroy(); }); req.on('end', () => { try { r(JSON.parse(d || '{}')); } catch { r({}); } }); }); }
@@ -79,8 +80,26 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x'); const p = url.pathname;
   if (req.method === 'OPTIONS') return send(res, 204, {});
   try {
-    if (p === '/' || p === '/health') return send(res, 200, { ok: true, app: 'jackaroo-gold', version: '2.0.0', users: Object.keys(db.users).length, rooms: Object.keys(db.rooms).length, time: now() });
+    if (p === '/' || p === '/health') return send(res, 200, { ok: true, app: 'jackaroo-gold', version: '2.1.0', config:true, users: Object.keys(db.users).length, rooms: Object.keys(db.rooms).length, time: now() });
 
+    if (p === '/api/config' && req.method === 'GET') {
+      return send(res, 200, { ok:true, config: Object.assign({}, DEFAULT_CONFIG, db.config || {}) });
+    }
+    if (p === '/api/config' && req.method === 'PUT') {
+      if (!isOwner(req)) return send(res, 403, { error: 'سر المالك غلط أو غير مضبوط OWNER_SECRET' });
+      const b = await body(req); const c = Object.assign({}, DEFAULT_CONFIG, db.config || {});
+      const str=(v,max)=>clean(v,max);
+      if (b.appName != null) c.appName = str(b.appName,60) || c.appName;
+      if (b.appNameEn != null) c.appNameEn = str(b.appNameEn,60);
+      if (b.slogan != null) c.slogan = str(b.slogan,200);
+      if (b.announcement != null) c.announcement = str(b.announcement,300);
+      if (b.heroImageUrl != null) { const u=str(b.heroImageUrl,500); c.heroImageUrl = (!u || /^https:\/\//i.test(u)) ? u : c.heroImageUrl; }
+      if (b.theme && typeof b.theme==='object') { c.theme=Object.assign({},c.theme); for (const k of ['bg','card','gold','nav']) if (/^#[0-9a-f]{6}$/i.test(String(b.theme[k]||''))) c.theme[k]=b.theme[k]; }
+      if (b.tabs && typeof b.tabs==='object') { c.tabs=Object.assign({},c.tabs); for (const k of ['home','rooms','messages','profile']) if (b.tabs[k]) c.tabs[k]=str(b.tabs[k],30); }
+      c.version=(Number(c.version)||1)+1; c.updatedAt=now(); db.config=c; save();
+      try{ io.emit('config:update', c); }catch(e){}
+      return send(res, 200, { ok:true, config:c });
+    }
     if (p === '/api/register' && req.method === 'POST') {
       const b = await body(req);
       const username = clean(b.username, 30).toLowerCase(), name = clean(b.name || b.username, MAX_NAME), pw = String(b.password || '');
